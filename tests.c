@@ -463,12 +463,17 @@ static void TEST__framing__disconnect(void** state) {
 
 static void TEST__framing__ping(void** state) {
     uint8_t buf[2];
+    const uint8_t pingresp[] = {MQTT_CONTROL_PINGRESP << 4, 0};
+    const uint8_t malformed_pingresp[] = {MQTT_CONTROL_PINGRESP << 4, 1, 0xaa};
     struct mqtt_response response;
     struct mqtt_fixed_header *fixed_header = &response.fixed_header;
     assert_true(mqtt_pack_ping_request(buf, 2) == 2);   
     assert_true(mqtt_unpack_fixed_header(&response, buf, 2) == 2);
     assert_true(fixed_header->control_type == MQTT_CONTROL_PINGREQ);
     assert_true(fixed_header->remaining_length == 0);
+    assert_true(mqtt_unpack_response(&response, pingresp, sizeof(pingresp)) == sizeof(pingresp));
+    assert_true(mqtt_unpack_response(&response, malformed_pingresp,
+                                     sizeof(malformed_pingresp)) == MQTT_ERROR_MALFORMED_RESPONSE);
 }
 
 static void TEST__utility__ping(void** state) {
