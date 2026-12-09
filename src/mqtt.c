@@ -1767,6 +1767,9 @@ ssize_t mqtt_unpack_response(struct mqtt_response* response, const uint8_t *buf,
             rv = mqtt_unpack_unsuback_response(response, buf);
             break;
         case MQTT_CONTROL_PINGRESP:
+            if (response->fixed_header.remaining_length != 0) {
+                return MQTT_ERROR_MALFORMED_RESPONSE;
+            }
             return rv;
         default:
             return MQTT_ERROR_RESPONSE_INVALID_CONTROL_TYPE;
