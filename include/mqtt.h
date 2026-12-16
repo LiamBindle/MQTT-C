@@ -1057,7 +1057,8 @@ struct mqtt_queued_message* mqtt_mq_register(struct mqtt_message_queue *mq, size
  *            don't want to specify a packet ID.
  * 
  * @relates mqtt_message_queue
- * @returns The found message. \c NULL if the message was not found.
+ * @returns The oldest matching message that is not complete. If \p packet_id is given and every
+ *          match is complete, the newest one. \c NULL if the message was not found.
  */
 struct mqtt_queued_message* mqtt_mq_find(const struct mqtt_message_queue *mq, enum MQTTControlPacketType control_type, const uint16_t *packet_id);
 

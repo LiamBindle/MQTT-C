@@ -1031,6 +1031,41 @@ static void TEST__api__publish_subscribe__multiple(void **unused) {
     }
 }
 
+#if !defined(WIN32)
+static void TEST__utility__qos2_reused_packet_id(void **unused) {
+    /* QoS 2 PUBLISH with packet ID 1, and the PUBREL that releases it */
+    const uint8_t publish[] = {0x34, 0x06, 0x00, 0x01, 'a', 0x00, 0x01, 'x'};
+    const uint8_t pubrel[] = {0x62, 0x02, 0x00, 0x01};
+    const uint8_t connack[] = {0x20, 0x02, 0x00, 0x00};
+    struct mqtt_client client;
+    uint8_t sendbuf[1024], recvbuf[256];
+    int fds[2];
+    int received = 0;
+    int i;
+
+    assert_true(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    assert_true(fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL) | O_NONBLOCK) == 0);
+
+    mqtt_init(&client, fds[0], sendbuf, sizeof(sendbuf), recvbuf, sizeof(recvbuf), publish_callback);
+    client.publish_response_callback_state = &received;
+    assert_true(mqtt_connect(&client, "liam-123", NULL, NULL, 0, NULL, NULL, 0, 30) == MQTT_OK);
+    assert_true(mqtt_sync(&client) == MQTT_OK);
+    assert_true(write(fds[1], connack, sizeof(connack)) == (ssize_t) sizeof(connack));
+
+    /* two messages reusing one packet ID, each retransmitted once before its PUBREL */
+    for(i = 0; i < 2; ++i) {
+        assert_true(write(fds[1], publish, sizeof(publish)) == (ssize_t) sizeof(publish));
+        assert_true(write(fds[1], publish, sizeof(publish)) == (ssize_t) sizeof(publish));
+        assert_true(write(fds[1], pubrel, sizeof(pubrel)) == (ssize_t) sizeof(pubrel));
+        assert_true(mqtt_sync(&client) == MQTT_OK);
+        assert_true(received == i + 1);
+    }
+
+    close(fds[0]);
+    close(fds[1]);
+}
+#endif
+
 int main(int argc, const char *argv[]) {
     int rv = 0;
 
@@ -1081,6 +1116,9 @@ int main(int argc, const char *argv[]) {
         cmocka_unit_test(TEST__utility__pid_lfsr),
         cmocka_unit_test(TEST__utility__connect_disconnect),
         cmocka_unit_test(TEST__utility__ping),
+#if !defined(WIN32)
+        cmocka_unit_test(TEST__utility__qos2_reused_packet_id),
+#endif
     };
 
     rv |= cmocka_run_group_tests(util_tests, NULL, NULL);
