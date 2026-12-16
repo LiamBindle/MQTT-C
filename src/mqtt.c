@@ -757,7 +757,8 @@ ssize_t __mqtt_recv(struct mqtt_client *client)
                     }
                 } else if (response.decoded.publish.qos_level == 2) {
                     /* check if this is a duplicate */
-                    if (mqtt_mq_find(&client->mq, MQTT_CONTROL_PUBREC, &response.decoded.publish.packet_id) != NULL) {
+                    msg = mqtt_mq_find(&client->mq, MQTT_CONTROL_PUBREC, &response.decoded.publish.packet_id);
+                    if (msg != NULL && msg->state != MQTT_QUEUED_COMPLETE) {
                         break;
                     }
 
@@ -1723,15 +1724,20 @@ void mqtt_mq_clean(struct mqtt_message_queue *mq) {
 struct mqtt_queued_message* mqtt_mq_find(const struct mqtt_message_queue *mq, enum MQTTControlPacketType control_type, const uint16_t *packet_id)
 {
     struct mqtt_queued_message *curr;
+    struct mqtt_queued_message *complete = NULL;
     for(curr = mqtt_mq_get(mq, 0); curr >= mq->queue_tail; --curr) {
-        if (curr->control_type == control_type) {
-            if ((packet_id == NULL && curr->state != MQTT_QUEUED_COMPLETE) ||
-                (packet_id != NULL && *packet_id == curr->packet_id)) {
+        if (curr->control_type == control_type
+            && (packet_id == NULL || *packet_id == curr->packet_id)) {
+            if (curr->state != MQTT_QUEUED_COMPLETE) {
                 return curr;
+            }
+            /* a packet ID can be reused, so keep looking for a pending message */
+            if (packet_id != NULL) {
+                complete = curr;
             }
         }
     }
-    return NULL;
+    return complete;
 }
 
 
